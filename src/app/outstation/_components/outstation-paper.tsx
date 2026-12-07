@@ -1,5 +1,6 @@
 import {
   getTotalDispatchedUnits,
+  getTripDays,
   OUTSTATION_PAPER_HEIGHT,
   OUTSTATION_PAPER_WIDTH,
   type OutstationFormValues,
@@ -15,6 +16,7 @@ export function OutstationPaper({
 }) {
   const items = dispatchData.items ?? [];
   const totalUnits = getTotalDispatchedUnits(dispatchData);
+  const tripDays = getTripDays(dispatchData);
   const pic = users.find((u) => u.id === dispatchData.picUserId);
   const approver = users.find((u) => u.id === dispatchData.approvedByUserId);
 
@@ -36,6 +38,11 @@ export function OutstationPaper({
             <div className="font-mono text-sm font-semibold">{dispatchData.dispatchCode}</div>
             <div className="mt-1 text-neutral-600">Depart: {dispatchData.departDate}</div>
             <div className="text-neutral-600">Expected Return: {dispatchData.expectedReturnDate}</div>
+            {tripDays !== null && tripDays >= 0 && (
+              <div className="text-neutral-600">
+                Duration: {tripDays} {tripDays === 1 ? "day" : "days"}
+              </div>
+            )}
           </div>
         </div>
 

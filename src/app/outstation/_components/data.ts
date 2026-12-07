@@ -1,4 +1,10 @@
-import { addDays, format } from "date-fns";
+import { addDays, differenceInCalendarDays, format, parseISO } from "date-fns";
+
+export interface OutstationOutstandingTrip {
+  dispatchCode: string;
+  expectedReturnDate: string;
+  qty: number;
+}
 
 export interface OutstationToolOption {
   id: string;
@@ -7,6 +13,10 @@ export interface OutstationToolOption {
   category: string;
   availableQty: number;
   totalQty: number;
+  /** false = bulk item (e.g. 10 crimping kits) where the user chooses a quantity */
+  isSerialized: boolean;
+  /** Open dispatches currently holding units of this tool, soonest return first */
+  outstanding: OutstationOutstandingTrip[];
 }
 
 export interface OutstationUserOption {
@@ -33,24 +43,8 @@ export interface OutstationDispatchItem {
   category: string;
   quantity: number;
   availableQty: number;
+  isSerialized: boolean;
   notes?: string;
-}
-
-export interface OutstationDispatchSummary {
-  id: number;
-  dispatchCode: string;
-  projectName: string;
-  destination: string;
-  picUserId: number | null;
-  picName: string;
-  approvedByUserId: number | null;
-  departDate: string;
-  expectedReturnDate: string;
-  status: string;
-  remarks: string;
-  updatedAt?: string;
-  totalQtyOut: number;
-  items: OutstationDispatchItem[];
 }
 
 export const OUTSTATION_PAPER_WIDTH = 816;
@@ -102,4 +96,32 @@ export function getTotalDispatchedUnits(form: OutstationFormValues) {
     const qty = Number.isFinite(item.quantity) ? item.quantity : 0;
     return sum + Math.max(0, qty);
   }, 0);
+}
+
+export function getTripDays(form: Pick<OutstationFormValues, "departDate" | "expectedReturnDate">) {
+  const start = parseISO(form.departDate);
+  const end = parseISO(form.expectedReturnDate);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
+  return differenceInCalendarDays(end, start);
+}
+
+/** Things that must be fixed before the dispatch can be confirmed. Empty array = good to go. */
+export function getDispatchIssues(form: Partial<OutstationFormValues>): string[] {
+  const issues: string[] = [];
+  const items = form.items ?? [];
+
+  if (!form.projectName?.trim()) issues.push("Enter a project name");
+  if (!form.destinationSite?.trim()) issues.push("Choose a destination site");
+  if (!form.picUserId) issues.push("Choose a PIC");
+  if (items.length === 0) issues.push("Tick at least one tool");
+
+  const days = getTripDays({ departDate: form.departDate ?? "", expectedReturnDate: form.expectedReturnDate ?? "" });
+  if (days !== null && days < 0) issues.push("Expected return is before the depart date");
+
+  for (const item of items) {
+    const qty = Number(item.quantity);
+    if (!Number.isInteger(qty) || qty < 1) issues.push(`${item.name}: quantity must be at least 1`);
+    else if (qty > item.availableQty) issues.push(`${item.name}: only ${item.availableQty} available`);
+  }
+  return issues;
 }

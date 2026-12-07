@@ -6,7 +6,8 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2";
 
 import { db } from "@/lib/db";
 
-import type { OutstationFormValues, OutstationSiteOption } from "./_components/data";
+import { getDispatchIssues, type OutstationFormValues, type OutstationSiteOption } from "./_components/data";
+import { getNextDispatchCode } from "./_lib/dispatch-code";
 
 export async function addSiteAction(input: {
   siteName: string;
@@ -52,7 +53,7 @@ export async function addSiteAction(input: {
     );
 
     const row = rows[0];
-    revalidatePath("/dashboard/outstation");
+    revalidatePath("/outstation");
 
     return {
       ok: true,
@@ -73,29 +74,26 @@ export async function addSiteAction(input: {
 
 export async function confirmDispatchAction(
   values: OutstationFormValues,
-): Promise<{ ok: true; dispatchId: number } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; dispatchId: number; dispatchCode: string; nextDispatchCode: string }
+  | { ok: false; error: string }
+> {
   const validItems = (values.items ?? []).filter((item) => item.toolId && Number(item.quantity) > 0);
 
-  if (!values.dispatchCode.trim()) {
-    return { ok: false, error: "Dispatch code is required." };
-  }
-  if (!values.projectName.trim()) {
-    return { ok: false, error: "Project name is required." };
-  }
-  if (!values.destinationSite.trim()) {
-    return { ok: false, error: "Destination site is required." };
-  }
-  if (!values.picUserId) {
-    return { ok: false, error: "Please select a Person in Charge (PIC)." };
-  }
-  if (validItems.length === 0) {
-    return { ok: false, error: "Tick at least one tool from inventory with quantity >= 1." };
+  // Same rules the form shows, re-checked on the server (the client can't be trusted)
+  const issues = getDispatchIssues({ ...values, items: validItems });
+  if (issues.length > 0) {
+    return { ok: false, error: `${issues[0]}.` };
   }
 
   const conn = await db.getConnection();
 
   try {
     await conn.beginTransaction();
+
+    // The code shown in the form is only a preview. The real one is generated here, inside the
+    // transaction, so two people confirming at once can never end up with the same code.
+    const dispatchCode = await getNextDispatchCode(conn, { lock: true });
 
     const fullDestination = values.siteAddress.trim()
       ? `${values.destinationSite.trim()} (${values.siteAddress.trim()})`
@@ -116,7 +114,7 @@ export async function confirmDispatchAction(
         ) VALUES (?, ?, ?, ?, ?, ?, ?, 'checked_out', ?)
       `,
       [
-        values.dispatchCode.trim(),
+        dispatchCode,
         values.projectName.trim(),
         fullDestination,
         Number(values.picUserId),
@@ -135,7 +133,7 @@ export async function confirmDispatchAction(
 
       const [toolRows] = await conn.query<RowDataPacket[]>(
         `
-          SELECT id, name, total_qty, available_qty, status
+          SELECT id, name, total_qty, available_qty, status, is_serialized
           FROM tools
           WHERE id = ?
           FOR UPDATE
@@ -152,6 +150,9 @@ export async function confirmDispatchAction(
       const currentAvail = Number(tool.available_qty ?? 0);
       const totalQty = Number(tool.total_qty ?? currentAvail);
 
+      if (Number(tool.is_serialized) === 1 && qtyOut !== 1) {
+        throw new Error(`${dbToolName} is a single serialized unit, so quantity must be 1.`);
+      }
       if (qtyOut > currentAvail) {
         throw new Error(`Insufficient stock for ${dbToolName} (${currentAvail} available).`);
       }
@@ -210,10 +211,11 @@ export async function confirmDispatchAction(
     }
 
     await conn.commit();
-    revalidatePath("/dashboard/outstation");
-    revalidatePath("/dashboard/products");
+    revalidatePath("/outstation");
+    revalidatePath("/tools");
 
-    return { ok: true, dispatchId };
+    const nextDispatchCode = await getNextDispatchCode(db);
+    return { ok: true, dispatchId, dispatchCode, nextDispatchCode };
   } catch (err) {
     await conn.rollback();
     console.error("confirmDispatchAction error:", err);

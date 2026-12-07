@@ -3,14 +3,16 @@ import type { Metadata } from "next";
 
 import { db } from "@/lib/db";
 
+import { format } from "date-fns";
+
 import type {
-  OutstationDispatchItem,
-  OutstationDispatchSummary,
+  OutstationOutstandingTrip,
   OutstationSiteOption,
   OutstationToolOption,
   OutstationUserOption,
 } from "./_components/data";
 import { Outstation } from "./_components/outstation";
+import { getNextDispatchCode } from "./_lib/dispatch-code";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +28,14 @@ interface ToolDbRow extends RowDataPacket {
   category_name: string | null;
   available_qty: number;
   total_qty: number;
+  is_serialized: number | null;
+}
+
+interface OutstandingDbRow extends RowDataPacket {
+  tool_id: number | string;
+  dispatch_code: string;
+  expected_return_date: Date | string;
+  qty_open: number;
 }
 
 interface UserDbRow extends RowDataPacket {
@@ -44,38 +54,6 @@ interface SiteDbRow extends RowDataPacket {
   pic_email: string | null;
 }
 
-interface DispatchDbRow extends RowDataPacket {
-  id: number | string;
-  dispatch_code: string;
-  project_name: string;
-  destination: string;
-  pic_user_id: number | null;
-  pic_name: string | null;
-  approved_by: number | null;
-  depart_date: string | Date | null;
-  expected_return_date: string | Date | null;
-  status: string | null;
-  remarks: string | null;
-}
-
-interface DispatchItemDbRow extends RowDataPacket {
-  id: number | string;
-  dispatch_id: number | string;
-  tool_id: number | string;
-  tool_name: string;
-  asset_code: string;
-  category_name: string | null;
-  qty_out: number;
-  available_qty: number;
-  audit_notes: string | null;
-}
-
-function formatDateInput(val: string | Date | null): string {
-  if (!val) return "";
-  if (val instanceof Date) return val.toISOString().slice(0, 10);
-  return String(val).slice(0, 10);
-}
-
 export default async function Page() {
   const [toolRows] = await db.query<ToolDbRow[]>(`
     SELECT
@@ -84,11 +62,37 @@ export default async function Page() {
       t.asset_code,
       c.name AS category_name,
       t.available_qty,
-      t.total_qty
+      t.total_qty,
+      t.is_serialized
     FROM tools t
     LEFT JOIN tool_categories c ON t.category_id = c.id
     ORDER BY t.id ASC
   `);
+
+  // Units that are still out on an open dispatch, so the list can say who has them and when they are due
+  const [outstandingRows] = await db.query<OutstandingDbRow[]>(`
+    SELECT
+      di.tool_id,
+      d.dispatch_code,
+      d.expected_return_date,
+      CAST(di.qty_out AS SIGNED) - CAST(di.qty_returned AS SIGNED) - CAST(di.qty_missing AS SIGNED) AS qty_open
+    FROM dispatch_items di
+    JOIN outstation_dispatches d ON d.id = di.dispatch_id
+    WHERE d.status <> 'completed'
+      AND CAST(di.qty_out AS SIGNED) - CAST(di.qty_returned AS SIGNED) - CAST(di.qty_missing AS SIGNED) > 0
+    ORDER BY d.expected_return_date ASC
+  `);
+  const outstandingByTool = new Map<string, OutstationOutstandingTrip[]>();
+  for (const row of outstandingRows) {
+    const key = String(row.tool_id);
+    const list = outstandingByTool.get(key) ?? [];
+    list.push({
+      dispatchCode: String(row.dispatch_code),
+      expectedReturnDate: format(new Date(row.expected_return_date), "yyyy-MM-dd"),
+      qty: Number(row.qty_open),
+    });
+    outstandingByTool.set(key, list);
+  }
 
   const [userRows] = await db.query<UserDbRow[]>(`
     SELECT id, name, email, role
@@ -134,82 +138,7 @@ export default async function Page() {
     }));
   }
 
-  const [dispatchRows] = await db.query<DispatchDbRow[]>(`
-    SELECT
-      d.id,
-      d.dispatch_code,
-      d.project_name,
-      d.destination,
-      d.pic_user_id,
-      u.name AS pic_name,
-      d.approved_by,
-      d.depart_date,
-      d.expected_return_date,
-      d.status,
-      d.remarks
-    FROM outstation_dispatches d
-    LEFT JOIN users u ON d.pic_user_id = u.id
-    ORDER BY d.id DESC
-  `);
-
-  const [dispatchItemRows] = await db.query<DispatchItemDbRow[]>(`
-    SELECT
-      di.id,
-      di.dispatch_id,
-      di.tool_id,
-      t.name AS tool_name,
-      t.asset_code,
-      c.name AS category_name,
-      di.qty_out,
-      t.available_qty,
-      di.audit_notes
-    FROM dispatch_items di
-    INNER JOIN tools t ON di.tool_id = t.id
-    LEFT JOIN tool_categories c ON t.category_id = c.id
-    ORDER BY di.id ASC
-  `);
-
-  const itemsByDispatch = new Map<string, OutstationDispatchItem[]>();
-  for (const item of dispatchItemRows) {
-    const key = String(item.dispatch_id);
-    const list = itemsByDispatch.get(key) ?? [];
-    list.push({
-      id: String(item.id),
-      toolId: String(item.tool_id),
-      name: String(item.tool_name),
-      assetCode: String(item.asset_code),
-      category: String(item.category_name ?? "Uncategorized"),
-      quantity: Number(item.qty_out ?? 0),
-      availableQty: Number(item.available_qty ?? 0),
-      notes: item.audit_notes ? String(item.audit_notes) : undefined,
-    });
-    itemsByDispatch.set(key, list);
-  }
-
-  const dispatches: OutstationDispatchSummary[] = dispatchRows.map((row) => {
-    const idStr = String(row.id);
-    const items = itemsByDispatch.get(idStr) ?? [];
-    const totalQtyOut = items.reduce((sum, i) => sum + i.quantity, 0);
-
-    return {
-      id: Number(row.id),
-      dispatchCode: String(row.dispatch_code),
-      projectName: String(row.project_name),
-      destination: String(row.destination),
-      picUserId: row.pic_user_id ? Number(row.pic_user_id) : null,
-      picName: row.pic_name ? String(row.pic_name) : "Unassigned",
-      approvedByUserId: row.approved_by ? Number(row.approved_by) : null,
-      departDate: formatDateInput(row.depart_date),
-      expectedReturnDate: formatDateInput(row.expected_return_date),
-      status: String(row.status ?? "draft"),
-      remarks: row.remarks ? String(row.remarks) : "",
-      totalQtyOut,
-      items,
-    };
-  });
-
-  const nextSeq = dispatches.length + 1;
-  const nextDispatchCode = `OUT-2026-${String(nextSeq).padStart(3, "0")}`;
+  const nextDispatchCode = await getNextDispatchCode(db);
 
   const tools: OutstationToolOption[] = toolRows.map((row) => ({
     id: String(row.id),
@@ -218,6 +147,8 @@ export default async function Page() {
     category: String(row.category_name ?? "Uncategorized"),
     availableQty: Number(row.available_qty ?? 0),
     totalQty: Number(row.total_qty ?? row.available_qty ?? 0),
+    isSerialized: row.is_serialized === null ? true : Number(row.is_serialized) === 1,
+    outstanding: outstandingByTool.get(String(row.id)) ?? [],
   }));
 
   const users: OutstationUserOption[] = userRows.map((row) => ({
@@ -229,13 +160,7 @@ export default async function Page() {
 
   return (
     <div className="flex flex-col gap-6">
-      <Outstation
-        initialTools={tools}
-        initialSites={sites}
-        initialDispatches={dispatches}
-        users={users}
-        nextDispatchCode={nextDispatchCode}
-      />
+      <Outstation initialTools={tools} initialSites={sites} users={users} nextDispatchCode={nextDispatchCode} />
     </div>
   );
 }

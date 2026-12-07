@@ -1,14 +1,28 @@
 "use client";
 
-import { Check, Trash2 } from "lucide-react";
-import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
+import { format, parseISO } from "date-fns";
+import { Check, Minus, Plus, Trash2 } from "lucide-react";
+import { Controller, useFieldArray, useFormContext, useWatch } from "react-hook-form";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 
-import type { OutstationFormValues, OutstationToolOption } from "./data";
+import type { OutstationFormValues, OutstationOutstandingTrip, OutstationToolOption } from "./data";
+
+function formatDue(iso: string) {
+  const date = parseISO(iso);
+  return Number.isNaN(date.getTime()) ? iso : format(date, "d MMM");
+}
+
+/** "Out with OUT-2026-001, due 4 Dec" (+ "and 1 more" when several trips hold units) */
+function describeOutstanding(trips: OutstationOutstandingTrip[]) {
+  if (trips.length === 0) return null;
+  const [first, ...rest] = trips;
+  const base = `${first.qty} out with ${first.dispatchCode}, due ${formatDue(first.expectedReturnDate)}`;
+  return rest.length > 0 ? `${base} +${rest.length} more` : base;
+}
 
 export function OutstationItems({ tools }: { tools: OutstationToolOption[] }) {
   const { control, register } = useFormContext<OutstationFormValues>();
@@ -35,6 +49,7 @@ export function OutstationItems({ tools }: { tools: OutstationToolOption[] }) {
           category: tool.category,
           quantity: 1,
           availableQty: tool.availableQty,
+          isSerialized: tool.isSerialized,
           notes: "",
         });
       }
@@ -54,12 +69,13 @@ export function OutstationItems({ tools }: { tools: OutstationToolOption[] }) {
         {tools.map((tool) => {
           const ticked = isToolTicked(tool.id);
           const outOfStock = tool.availableQty <= 0;
+          const outstandingText = describeOutstanding(tool.outstanding);
 
           return (
             <div
               key={tool.id}
               data-disabled={outOfStock}
-              className="hover:bg-muted/40 flex items-center gap-3 px-3 py-2 text-sm data-[disabled=true]:cursor-not-allowed data-[disabled=true]:opacity-60"
+              className="hover:bg-muted/40 flex items-center gap-3 px-3 py-2 text-sm data-[disabled=true]:cursor-not-allowed"
             >
               <Checkbox
                 checked={ticked}
@@ -73,12 +89,20 @@ export function OutstationItems({ tools }: { tools: OutstationToolOption[] }) {
                 onClick={() => toggleToolTick(tool, !ticked)}
                 className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left disabled:cursor-not-allowed"
               >
-                <div className="min-w-0">
+                <div className="min-w-0 data-[dim=true]:opacity-60" data-dim={outOfStock}>
                   <div className="flex items-center gap-2">
                     <span className="truncate font-medium">{tool.name}</span>
                     <span className="text-muted-foreground font-mono text-xs">{tool.assetCode}</span>
+                    {!tool.isSerialized && (
+                      <Badge variant="outline" className="text-[10px]">
+                        Bulk
+                      </Badge>
+                    )}
                   </div>
                   <div className="text-muted-foreground text-xs">{tool.category}</div>
+                  {outstandingText && (
+                    <div className="text-xs text-amber-600 dark:text-amber-400">{outstandingText}</div>
+                  )}
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
@@ -95,7 +119,7 @@ export function OutstationItems({ tools }: { tools: OutstationToolOption[] }) {
 
       {fields.length > 0 && (
         <div className="flex flex-col gap-2">
-          <div className="text-muted-foreground hidden items-center gap-2 px-1 text-xs font-medium md:grid md:grid-cols-[minmax(0,1fr)_84px_minmax(0,1fr)_32px]">
+          <div className="text-muted-foreground hidden items-center gap-2 px-1 text-xs font-medium md:grid md:grid-cols-[minmax(0,1fr)_112px_minmax(0,1fr)_32px]">
             <span>Selected Tool (DB)</span>
             <span className="text-center">Qty Out</span>
             <span>Audit Notes</span>
@@ -110,26 +134,66 @@ export function OutstationItems({ tools }: { tools: OutstationToolOption[] }) {
               return (
                 <div
                   key={field.id}
-                  className="grid grid-cols-[minmax(0,1fr)_84px_32px] items-center gap-2 md:grid-cols-[minmax(0,1fr)_84px_minmax(0,1fr)_32px]"
+                  className="grid grid-cols-[minmax(0,1fr)_112px_32px] items-center gap-2 md:grid-cols-[minmax(0,1fr)_112px_minmax(0,1fr)_32px]"
                 >
                   <div className="bg-muted/30 flex h-9 min-w-0 items-center justify-between gap-2 rounded-md border px-3 text-sm max-md:col-span-3">
                     <span className="truncate font-medium">{currentItem.name}</span>
                     <span className="text-muted-foreground shrink-0 font-mono text-xs">{currentItem.assetCode}</span>
                   </div>
 
-                  <Input
-                    type="number"
-                    min={1}
-                    max={maxQty}
-                    step="1"
-                    className="text-center text-sm tabular-nums"
-                    aria-label={`Quantity for ${currentItem.name}`}
-                    {...register(`items.${index}.quantity` as const, {
-                      valueAsNumber: true,
-                      min: 1,
-                      max: maxQty,
-                    })}
-                  />
+                  {currentItem.isSerialized ? (
+                    <div
+                      className="text-muted-foreground flex h-9 items-center justify-center rounded-md border text-sm tabular-nums"
+                      title="Single serialized unit"
+                    >
+                      1
+                    </div>
+                  ) : (
+                    <Controller
+                      control={control}
+                      name={`items.${index}.quantity` as const}
+                      render={({ field: qtyField }) => {
+                        const qty = Number(qtyField.value) || 1;
+                        const clamp = (n: number) => Math.min(maxQty, Math.max(1, Math.floor(n) || 1));
+                        return (
+                          <div className="flex items-center gap-1">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-sm"
+                              aria-label={`Decrease quantity for ${currentItem.name}`}
+                              disabled={qty <= 1}
+                              onClick={() => qtyField.onChange(clamp(qty - 1))}
+                            >
+                              <Minus />
+                            </Button>
+                            <Input
+                              type="number"
+                              inputMode="numeric"
+                              min={1}
+                              max={maxQty}
+                              step={1}
+                              className="px-1 text-center text-sm tabular-nums"
+                              aria-label={`Quantity for ${currentItem.name}`}
+                              value={qtyField.value ?? 1}
+                              onChange={(e) => qtyField.onChange(e.target.value === "" ? "" : clamp(Number(e.target.value)))}
+                              onBlur={() => qtyField.onChange(clamp(qty))}
+                            />
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-sm"
+                              aria-label={`Increase quantity for ${currentItem.name}`}
+                              disabled={qty >= maxQty}
+                              onClick={() => qtyField.onChange(clamp(qty + 1))}
+                            >
+                              <Plus />
+                            </Button>
+                          </div>
+                        );
+                      }}
+                    />
+                  )}
 
                   <Input
                     className="col-span-2 text-sm md:col-span-1"
