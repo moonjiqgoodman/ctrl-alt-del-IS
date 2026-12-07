@@ -29,6 +29,7 @@ interface ChatMessage {
   text: string;
   suggestions?: string[];
   showExamples?: boolean;
+  source?: "ilmu" | "rules";
 }
 
 const WELCOME: ChatMessage = {
@@ -152,6 +153,11 @@ export function AssistantWidget() {
                           >
                             <BubbleContent className="whitespace-pre-wrap">{message.text}</BubbleContent>
                           </Bubble>
+                          {message.source ? (
+                            <p className="text-muted-foreground -mt-1.5 px-1 text-[0.7rem]">
+                              {message.source === "ilmu" ? "Answered with ILMU" : "Basic mode"}
+                            </p>
+                          ) : null}
                           {message.showExamples
                             ? examples.map((group) => (
                                 <div key={group.label} className="space-y-1.5">
