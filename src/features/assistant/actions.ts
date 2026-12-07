@@ -63,13 +63,14 @@ export async function askAssistant(message: string): Promise<AssistantAnswer> {
   try {
     // Clearly worded change commands are matched by the rules, without calling the AI.
     const command = parseChange(parsed.data);
-    if (command && "refused" in command) return { text: command.refused, suggestions: [], source: "rules" };
-    if (command) return { ...(await propose(command.change)), source: "rules" };
+    if (command && "change" in command) return { ...(await propose(command.change)), source: "rules" };
+    if (command && !command.unclear) return { text: command.refused, suggestions: [], source: "rules" };
 
     const fromAi = allowAiCall(user.id)
       ? await understand(parsed.data, { apiKey: process.env.ILMU_API_KEY, model: process.env.ILMU_MODEL })
       : null;
     if (fromAi?.tool === "tool_change") return { ...(await propose(fromAi.change)), source: "ilmu" };
+    if (!fromAi && command) return { text: command.refused, suggestions: [], source: "rules" };
     const reply = await runIntent(fromAi ?? parseIntent(parsed.data));
     return { ...reply, source: fromAi ? "ilmu" : "rules" };
   } catch (err) {

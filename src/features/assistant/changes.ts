@@ -147,7 +147,9 @@ async function modify(conn: PoolConnection, plan: Extract<PlannedChange, { toolI
     tool.id,
   ]);
   const note = `Chat: ${verdict.lines.filter((line) => line.includes("→")).join("; ")}`;
-  await audit(conn, [tool.id, userId, verdict.auditAction, tool.totalQty, tool.status, verdict.newStatus, note]);
+  const before = tool.condition === "retired" ? "retired" : tool.status;
+  const after = plan.change.op === "retire" ? "retired" : verdict.newStatus;
+  await audit(conn, [tool.id, userId, verdict.auditAction, tool.totalQty, before, after, note]);
   return {
     ok: true as const,
     code: tool.assetCode,

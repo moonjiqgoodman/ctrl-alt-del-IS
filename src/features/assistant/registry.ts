@@ -20,8 +20,11 @@ type Handlers = {
 
 const reply = (text: string, ...suggestions: string[]): AssistantReply => ({ text, suggestions });
 
+const statusOf = (t: RowDataPacket) =>
+  String(t.tool_condition).toLowerCase() === "retired" ? "Retired" : label(t.status);
+
 const toolLine = (t: RowDataPacket) =>
-  `${t.asset_code} ${t.name}: ${label(t.status)} (${t.available_qty} of ${t.total_qty} available)`;
+  `${t.asset_code} ${t.name}: ${statusOf(t)} (${t.available_qty} of ${t.total_qty} available)`;
 
 const NOT_UNDERSTOOD = "I didn't understand that. Try one of these examples, or tap “Examples” above.";
 
@@ -29,7 +32,7 @@ async function describeTool(tool: RowDataPacket): Promise<AssistantReply> {
   const out = await q.openAssignments(Number(tool.id));
   const lines = [
     `${tool.asset_code} · ${tool.name}`,
-    `Status: ${label(tool.status)}`,
+    `Status: ${statusOf(tool)}`,
     `Available: ${tool.available_qty} of ${tool.total_qty}`,
     `Condition: ${label(tool.tool_condition)}`,
   ];

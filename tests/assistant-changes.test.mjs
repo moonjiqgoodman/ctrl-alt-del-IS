@@ -45,6 +45,17 @@ test("commands", () => {
   });
 });
 
+test("words inside a new value never cause a refusal", () => {
+  const allowed = [
+    "move TL-002 to Penang Site",
+    "set location of TL-002 to Ipoh Site",
+    "rename TL-002 to Team Multimeter",
+    "set notes of TL-002 to check all cables",
+    "set notes of TL-002 to replaced TL-001 part",
+  ];
+  for (const text of allowed) assert.ok(parseChange(text)?.change, text);
+});
+
 test("refused: bulk, several tools, other records, unclear", () => {
   const refused = ["delete all tools", "retire TL-001 and TL-002", "delete user 2", "update password of Haziq to x", "remove"];
   for (const text of refused) assert.ok(parseChange(text)?.refused, text);

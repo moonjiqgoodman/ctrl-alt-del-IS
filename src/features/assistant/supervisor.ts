@@ -22,7 +22,7 @@ export async function requireSupervisorSession(): Promise<{ id: string } | { err
   const userId = verifyProof(jar.get(PROOF_COOKIE)?.value, sessionSecret());
   // The signed id must also match the visible session, so signing out ends change rights.
   if (!userId || jar.get("session_user_id")?.value !== userId) {
-    return { error: "For your security, sign out and sign in again with your password before making changes." };
+    return { error: "For your security, sign out and sign in again with your email and password before making changes. QR sign-in can only view." };
   }
   // The role is read from the database every time, never from the browser.
   const [rows] = await db.query<RowDataPacket[]>("SELECT role FROM users WHERE id = ? LIMIT 1", [Number(userId)]);

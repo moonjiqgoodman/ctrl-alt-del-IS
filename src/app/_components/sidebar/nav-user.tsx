@@ -50,9 +50,10 @@ export function NavUser({
   const metaText = formatRoleLabel(user.role, user.teamName);
 
   async function handleLogout() {
-    await endSessionProof();
     document.cookie = "session_user_id=; path=/; max-age=0; samesite=lax";
     document.cookie = "session_user_email=; path=/; max-age=0; samesite=lax";
+    // Best effort: signing out must work even if the server cannot be reached.
+    await endSessionProof().catch(() => {});
     router.push(loginUrl);
     router.refresh();
   }
