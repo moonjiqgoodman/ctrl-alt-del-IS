@@ -11,8 +11,13 @@ const ENDPOINT = "https://api.ilmu.ai/v1/chat/completions";
 export const DEFAULT_MODEL = "ilmu-mini-v3.3";
 
 const SYSTEM_PROMPT =
-  "You route questions for a tool inventory system used by field technicians. " +
-  "Call exactly one function that best answers the question. Do not answer in text. " +
+  "You route messages for a tool inventory system used by field technicians in Malaysia. " +
+  "Call exactly one function. Do not answer in text. " +
+  "First decide: is the user asking a QUESTION, or telling you to CHANGE a record? " +
+  "An instruction such as send, put, mark, move, rename, add or remove is a change: call propose_tool_change. " +
+  "Example: 'the drill is faulty, send it for repair' means op=update, tool=drill, field=status, value=maintenance. " +
+  "Questions about what is out, not back yet or not returned: tools_by_status with group=out. " +
+  "recent_activity is only for history, such as who took or returned something. " +
   "Tool codes look like TL-001 and dispatch codes like OUT-2026-001. " +
   "Use short English search words for names, for example 'ladder' or 'drill'. " +
   "If the question is not about tools, dispatches, sites or activity, call help.";
@@ -59,7 +64,8 @@ const TOOLS = [
   }),
   fn(
     "propose_tool_change",
-    "Only when the user clearly asks to add, edit, retire or restore ONE tool. The user confirms before it is saved",
+    "The user tells you to add, edit, retire or restore ONE tool. Status values: available, maintenance, missing. " +
+      "Never for questions. The user confirms before it is saved",
     {
       op: oneOf(["create", "update", "retire", "restore"]),
       tool: text("Tool code or name, for update, retire and restore"),
