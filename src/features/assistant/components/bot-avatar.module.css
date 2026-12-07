@@ -1,0 +1,93 @@
+.float {
+  animation: float 3s ease-in-out infinite;
+}
+
+.eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 4s infinite;
+}
+
+.antenna {
+  animation: glow 1.8s ease-in-out infinite;
+}
+
+.arm {
+  transform-box: fill-box;
+  transform-origin: bottom left;
+}
+
+:global(.group\/bot):hover .arm {
+  animation: wave 0.6s ease-in-out 2;
+}
+
+.ring {
+  animation: ring 2.4s ease-out infinite;
+}
+
+.dot {
+  animation: dot 1s ease-in-out infinite;
+}
+
+@keyframes float {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes glow {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes wave {
+  50% {
+    transform: rotate(-35deg);
+  }
+}
+
+@keyframes ring {
+  0% {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes dot {
+  50% {
+    opacity: 0.3;
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .float,
+  .eyes,
+  .antenna,
+  .ring,
+  .dot,
+  :global(.group\/bot):hover .arm {
+    animation: none;
+  }
+
+  .ring {
+    display: none;
+  }
+}
