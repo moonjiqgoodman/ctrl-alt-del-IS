@@ -18,10 +18,11 @@ import {
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller";
 
-import { askAssistant, getAssistantExamples } from "../actions";
+import { askAssistant, type ChangeCard, getAssistantExamples } from "../actions";
 import { buildExampleGroups, type ExampleGroup } from "../examples";
 import { BotAvatar, TypingDots } from "./bot-avatar";
 import styles from "./bot-avatar.module.css";
+import { ConfirmCard } from "./confirm-card";
 
 interface ChatMessage {
   id: number;
@@ -30,12 +31,13 @@ interface ChatMessage {
   suggestions?: string[];
   showExamples?: boolean;
   source?: "ilmu" | "rules";
+  card?: ChangeCard;
 }
 
 const WELCOME: ChatMessage = {
   id: 0,
   from: "bot",
-  text: "Hi! I'm your inventory assistant. I can tell you the status of tools, dispatches and sites. Tap an example or type your own question.",
+  text: "Hi! I'm your inventory assistant. I can tell you the status of tools, dispatches and sites, and supervisors can change tools. Tap an example or type your own question.",
   showExamples: true,
 };
 
@@ -103,6 +105,11 @@ export function AssistantWidget() {
     }
   }
 
+  function fill(question: string) {
+    setDraft(question);
+    inputRef.current?.focus();
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
     void ask(draft);
@@ -123,7 +130,7 @@ export function AssistantWidget() {
             <BotAvatar className="size-9 shrink-0" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">Inventory Assistant</p>
-              <p className="text-xs opacity-80">Live status from your database</p>
+              <p className="text-xs opacity-80">Live status and confirmed changes</p>
             </div>
             <Button
               type="button"
@@ -158,13 +165,21 @@ export function AssistantWidget() {
                               {message.source === "ilmu" ? "Answered with ILMU" : "Basic mode"}
                             </p>
                           ) : null}
+                          {message.card ? (
+                            <ConfirmCard card={message.card} onResult={(text) => add({ from: "bot", text })} />
+                          ) : null}
                           {message.showExamples
                             ? examples.map((group) => (
                                 <div key={group.label} className="space-y-1.5">
                                   <p className="text-muted-foreground text-xs font-medium">{group.label}</p>
                                   <div className="flex flex-wrap gap-1.5">
                                     {group.questions.map((q) => (
-                                      <Chip key={q} question={q} disabled={pending} onAsk={ask} />
+                                      <Chip
+                                        key={q}
+                                        question={q}
+                                        disabled={pending}
+                                        onAsk={group.fillOnly ? fill : ask}
+                                      />
                                     ))}
                                   </div>
                                 </div>

@@ -1,6 +1,10 @@
 // Asks ILMU which lookup a question needs. Only the question is sent, never database rows.
 // Server only. No value imports, so the unit test can load this file directly.
+// A proposed change is never saved here: the user must confirm it first.
+import type { ChangeField, ToolChange } from "./change-intent";
 import type { Intent } from "./intent";
+
+export type Understood = Intent | { tool: "tool_change"; change: ToolChange };
 
 // Fixed on purpose: the API key can only ever be sent to this address.
 const ENDPOINT = "https://api.ilmu.ai/v1/chat/completions";
@@ -53,7 +57,39 @@ const TOOLS = [
   fn("help", "Greetings, thanks, and anything unrelated to the inventory", {
     reason: oneOf(["greeting", "unknown"]),
   }),
+  fn(
+    "propose_tool_change",
+    "Only when the user clearly asks to add, edit, retire or restore ONE tool. The user confirms before it is saved",
+    {
+      op: oneOf(["create", "update", "retire", "restore"]),
+      tool: text("Tool code or name, for update, retire and restore"),
+      field: oneOf(["status", "location", "quantity", "name", "condition", "notes", "brand"]),
+      value: text("New value for update"),
+      name: text("Name of the new tool, for create"),
+      quantity: { type: "integer", description: "Units, for create" },
+      category: text("Category of the new tool"),
+      location: text("Storage location of the new tool"),
+    },
+    ["op"],
+  ),
 ];
+
+// Values to be saved keep their capital letters.
+const raw = (value: unknown) => (typeof value === "string" ? value.trim().slice(0, 500) : "");
+
+function toChange(args: Record<string, unknown>): ToolChange | null {
+  const op = pick(args.op, ["create", "update", "retire", "restore", ""], "");
+  if (op === "create") {
+    const quantity = args.quantity === undefined ? 1 : Number(args.quantity);
+    return { op, name: raw(args.name), quantity, category: raw(args.category), location: raw(args.location) };
+  }
+  const tool = clean(args.tool);
+  if (!op || !tool) return null;
+  if (op !== "update") return { op, tool };
+  const fields: (ChangeField | "")[] = ["status", "location", "quantity", "name", "condition", "notes", "brand", ""];
+  const field = pick(args.field, fields, "");
+  return field ? { op, tool, field, value: raw(args.value) } : null;
+}
 
 function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.find((item) => item === value) ?? fallback;
@@ -70,8 +106,12 @@ function clean(value: unknown): string {
   return trimmed.toLowerCase();
 }
 
-export function toIntent(name: string, args: Record<string, unknown>): Intent | null {
+export function toIntent(name: string, args: Record<string, unknown>): Understood | null {
   switch (name) {
+    case "propose_tool_change": {
+      const change = toChange(args);
+      return change ? { tool: "tool_change", change } : null;
+    }
     case "tool_status": {
       const query = clean(args.query);
       return query ? { tool: name, query, bare: false } : null;
@@ -110,7 +150,7 @@ export interface IlmuOptions {
 }
 
 /** Returns null whenever ILMU cannot be used, so the caller can fall back to the rules. */
-export async function understand(message: string, options: IlmuOptions): Promise<Intent | null> {
+export async function understand(message: string, options: IlmuOptions): Promise<Understood | null> {
   const apiKey = options.apiKey?.trim();
   if (!apiKey) return null;
 

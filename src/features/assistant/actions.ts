@@ -4,11 +4,14 @@ import { z } from "zod";
 
 import { getCurrentDbUser } from "@/lib/current-user";
 
+import { parseChange, type ToolChange } from "./change-intent";
+import { previewChange } from "./changes";
 import { buildExampleGroups, type ExampleGroup } from "./examples";
 import { understand } from "./ilmu";
 import { parseIntent } from "./intent";
 import { exampleValues } from "./queries";
 import { type AssistantReply, runIntent } from "./registry";
+import { pendingStore, requireSupervisorSession } from "./supervisor";
 
 const messageSchema = z.string().trim().min(1).max(200);
 
@@ -25,7 +28,27 @@ function allowAiCall(userId: string): boolean {
   return allowed;
 }
 
-export type AssistantAnswer = AssistantReply & { source?: "ilmu" | "rules" };
+export interface ChangeCard {
+  id: string;
+  title: string;
+  lines: string[];
+}
+
+export type AssistantAnswer = AssistantReply & { source?: "ilmu" | "rules"; card?: ChangeCard };
+
+// Prepares a change for confirmation. Nothing is written to the database here.
+async function propose(change: ToolChange): Promise<AssistantAnswer> {
+  const supervisor = await requireSupervisorSession();
+  if ("error" in supervisor) return { text: supervisor.error, suggestions: [] };
+  const preview = await previewChange(change);
+  if (!preview.ok) return { text: preview.error, suggestions: [] };
+  const id = pendingStore().add(supervisor.id, preview.plan);
+  return {
+    text: "Please review this change. Nothing has been saved yet.",
+    suggestions: [],
+    card: { id, title: preview.title, lines: preview.lines },
+  };
+}
 
 export async function askAssistant(message: string): Promise<AssistantAnswer> {
   const parsed = messageSchema.safeParse(message);
@@ -38,9 +61,15 @@ export async function askAssistant(message: string): Promise<AssistantAnswer> {
   }
 
   try {
+    // Clearly worded change commands are matched by the rules, without calling the AI.
+    const command = parseChange(parsed.data);
+    if (command && "refused" in command) return { text: command.refused, suggestions: [], source: "rules" };
+    if (command) return { ...(await propose(command.change)), source: "rules" };
+
     const fromAi = allowAiCall(user.id)
       ? await understand(parsed.data, { apiKey: process.env.ILMU_API_KEY, model: process.env.ILMU_MODEL })
       : null;
+    if (fromAi?.tool === "tool_change") return { ...(await propose(fromAi.change)), source: "ilmu" };
     const reply = await runIntent(fromAi ?? parseIntent(parsed.data));
     return { ...reply, source: fromAi ? "ilmu" : "rules" };
   } catch (err) {
@@ -50,9 +79,10 @@ export async function askAssistant(message: string): Promise<AssistantAnswer> {
 }
 
 export async function getAssistantExamples(): Promise<ExampleGroup[]> {
-  if (!(await getCurrentDbUser())) return buildExampleGroups();
+  const user = await getCurrentDbUser();
+  if (!user) return buildExampleGroups();
   try {
-    return buildExampleGroups(await exampleValues());
+    return buildExampleGroups(await exampleValues(), user.role === "site_supervisor");
   } catch (err) {
     console.error("getAssistantExamples error:", err);
     return buildExampleGroups();
