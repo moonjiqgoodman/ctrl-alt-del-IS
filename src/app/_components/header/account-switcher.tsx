@@ -15,6 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { endSessionProof } from "@/lib/session-actions";
 import { getInitials } from "@/lib/utils";
 
 export interface LoggedInUser {
@@ -39,9 +40,11 @@ export function AccountSwitcher({
 }) {
   const router = useRouter();
 
-  function handleLogout() {
+  async function handleLogout() {
     document.cookie = "session_user_id=; path=/; max-age=0; samesite=lax";
     document.cookie = "session_user_email=; path=/; max-age=0; samesite=lax";
+    // Best effort: signing out must work even if the server cannot be reached.
+    await endSessionProof().catch(() => {});
     router.push(loginUrl);
     router.refresh();
   }

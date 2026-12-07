@@ -1,0 +1,14 @@
+#!/usr/bin/env sh
+# Safety net: stop API keys and env files from being committed.
+
+env_files=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '(^|/)\.env($|\.)' | grep -vE '(^|/)\.env\.example$' || true)
+if [ -n "$env_files" ]; then
+  echo "Commit blocked: env files must not be committed:"
+  echo "$env_files"
+  exit 1
+fi
+
+if git diff --cached -U0 --diff-filter=ACMR | grep -E '^\+' | grep -qE '(^\+|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}'; then
+  echo "Commit blocked: a staged line contains what looks like an API key (sk-...)."
+  exit 1
+fi

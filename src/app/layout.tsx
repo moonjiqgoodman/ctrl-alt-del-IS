@@ -64,7 +64,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         <TooltipProvider>
           <PreferencesStoreProvider initialValues={PREFERENCE_DEFAULTS}>
             {children}
-            <Toaster />
+            <Toaster position="top-center" />
           </PreferencesStoreProvider>
         </TooltipProvider>
       </body>

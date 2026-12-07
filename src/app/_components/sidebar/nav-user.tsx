@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
+import { endSessionProof } from "@/lib/session-actions";
 import { getInitials } from "@/lib/utils";
 
 export interface NavUserProfile {
@@ -48,9 +49,11 @@ export function NavUser({
   const avatarSrc = user.avatar ? user.avatar : undefined;
   const metaText = formatRoleLabel(user.role, user.teamName);
 
-  function handleLogout() {
+  async function handleLogout() {
     document.cookie = "session_user_id=; path=/; max-age=0; samesite=lax";
     document.cookie = "session_user_email=; path=/; max-age=0; samesite=lax";
+    // Best effort: signing out must work even if the server cannot be reached.
+    await endSessionProof().catch(() => {});
     router.push(loginUrl);
     router.refresh();
   }

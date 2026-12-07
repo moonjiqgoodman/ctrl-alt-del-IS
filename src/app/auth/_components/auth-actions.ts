@@ -6,6 +6,7 @@ import type { RowDataPacket } from "mysql2";
 
 import { db } from "@/lib/db";
 import { verifyPassword } from "@/lib/password";
+import { PROOF_COOKIE, sessionSecret, signProof } from "@/lib/session-signature";
 
 interface AuthUserRow extends RowDataPacket {
   id: number | string;
@@ -57,6 +58,14 @@ export async function loginAction(input: {
     });
     cookieStore.set("session_user_email", String(user.email), {
       httpOnly: false,
+      sameSite: "lax",
+      path: "/",
+      maxAge,
+    });
+
+    // Signed proof of this password login. Needed before the assistant will change data.
+    cookieStore.set(PROOF_COOKIE, signProof(String(user.id), Date.now() + maxAge * 1000, sessionSecret()), {
+      httpOnly: true,
       sameSite: "lax",
       path: "/",
       maxAge,

@@ -8,6 +8,7 @@ import type { RowDataPacket } from "mysql2";
 import { AppSidebar } from "@/app/_components/sidebar/app-sidebar";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { AssistantWidget } from "@/features/assistant/components/assistant-widget";
 import { db } from "@/lib/db";
 import { getPreference } from "@/server/server-actions";
 
@@ -118,10 +119,11 @@ export default async function Layout({ children }: Readonly<{ children: ReactNod
             </div>
           </div>
         </header>
-        <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden p-4 has-data-[content-padding=false]:p-0 md:p-6 md:has-data-[content-padding=false]:p-0">
+        <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden p-4 pb-24 has-data-[content-padding=false]:p-0 md:p-6 md:pb-24 md:has-data-[content-padding=false]:p-0">
           {children}
         </div>
       </SidebarInset>
+      {currentUser ? <AssistantWidget /> : null}
     </SidebarProvider>
   );
 }
