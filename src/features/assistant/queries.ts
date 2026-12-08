@@ -1,5 +1,5 @@
 // Read-only database lookups. Every statement here is a parameterised SELECT.
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 
 import { db } from "@/lib/db";
 
@@ -25,7 +25,7 @@ function words(query: string): string[] {
 
 const TOOL_COLUMNS = `
   t.id, t.asset_code, t.name, t.brand_model, t.total_qty, t.available_qty,
-  t.status, t.\`condition\` AS tool_condition, t.storage_location`;
+  t.status, t."condition" AS tool_condition, t.storage_location`;
 
 export async function findTools(query: string) {
   const rowCode = query.match(/^TOOL-(\d+)$/);
@@ -34,7 +34,7 @@ export async function findTools(query: string) {
   const terms = words(query);
   if (terms.length === 0) return [];
   const where = terms
-    .map(() => "CONCAT_WS(' ', t.asset_code, t.name, t.brand_model, c.name) LIKE ?")
+    .map(() => "CONCAT_WS(' ', t.asset_code, t.name, t.brand_model, c.name) ILIKE ?")
     .join(" AND ");
   return select(
     `SELECT ${TOOL_COLUMNS} FROM tools t LEFT JOIN tool_categories c ON c.id = t.category_id
@@ -66,13 +66,13 @@ export function toolsInGroup(group: ToolGroup) {
     out: "LOWER(t.status) IN ('on_outstation', 'partial_out', 'in use')",
     missing: "LOWER(t.status) = 'missing'",
     maintenance: "LOWER(t.status) = 'maintenance'",
-    damaged: "LOWER(t.`condition`) = 'damaged'",
+    damaged: `LOWER(t."condition") = 'damaged'`,
   };
   return select(`SELECT ${TOOL_COLUMNS} FROM tools t WHERE ${where[group]} ORDER BY t.asset_code`);
 }
 
 const OVERDUE = `(LOWER(d.status) = 'overdue' OR (LOWER(d.status) IN ('checked_out', 'partially_returned')
-  AND d.expected_return_date < CURDATE()))`;
+  AND d.expected_return_date < (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date))`;
 
 const DISPATCH_SELECT = `
   SELECT d.id, d.dispatch_code, d.project_name, d.destination, d.status, d.depart_date,
@@ -106,7 +106,7 @@ export function findSites(query: string, filter: SiteFilter) {
   const clauses: string[] = [];
   const params: string[] = [];
   for (const term of words(query)) {
-    clauses.push("CONCAT_WS(' ', s.site_name, s.address) LIKE ?");
+    clauses.push("CONCAT_WS(' ', s.site_name, s.address) ILIKE ?");
     params.push(like(term));
   }
   if (filter !== "all") {

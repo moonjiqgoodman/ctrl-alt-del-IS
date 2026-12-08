@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import type { ResultSetHeader, RowDataPacket } from "@/lib/db";
 
 import { db } from "@/lib/db";
 
@@ -40,8 +40,8 @@ export async function updateCompanyNameAction(
       `
         INSERT INTO system_settings (id, company_name)
         VALUES (1, ?)
-        ON DUPLICATE KEY UPDATE
-          company_name = VALUES(company_name)
+        ON CONFLICT (id) DO UPDATE SET
+          company_name = EXCLUDED.company_name
       `,
       [cleaned],
     );

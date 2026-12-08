@@ -11,6 +11,6 @@ export const APP_CONFIG = {
   meta: {
     title: "ILMU Audit System: Tool Inventory & Dispatch Tracking",
     description:
-      "Tool inventory, outstation dispatch, site readiness audit and document management system built with Next.js and MySQL.",
+      "Tool inventory, outstation dispatch, site readiness audit and document management system built with Next.js and Supabase.",
   },
 };

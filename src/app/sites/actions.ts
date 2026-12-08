@@ -4,7 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { revalidatePath } from "next/cache";
 
-import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
+import type { PoolConnection, ResultSetHeader, RowDataPacket } from "@/lib/db";
 
 import { db } from "@/lib/db";
 
@@ -237,7 +237,7 @@ export async function createSiteAction(
   } catch (err: unknown) {
     await conn.rollback();
     const code = (err as { code?: string })?.code;
-    if (code === "ER_DUP_ENTRY") {
+    if (code === "23505") {
       return { ok: false, error: "A site with this name already exists." };
     }
     console.error("createSiteAction error:", err);

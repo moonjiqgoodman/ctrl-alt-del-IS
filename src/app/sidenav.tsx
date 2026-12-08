@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { cookies } from "next/headers";
 
 import { cn } from "cn";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 
 import { AppSidebar } from "@/app/_components/sidebar/app-sidebar";
 import { Separator } from "@/components/ui/separator";

@@ -45,13 +45,13 @@ A database-driven tool inventory, outstation dispatch, site readiness audit, and
 - **Language:** TypeScript
 - **UI & Styling:** Tailwind CSS, shadcn/ui, Lucide Icons, Recharts
 - **Forms & Validation:** React Hook Form, Zod
-- **Database:** MySQL / MariaDB (`mysql2`)
+- **Database:** Supabase (PostgreSQL, `pg`)
 
 ---
 
 ## Database Schema (`tool_audit_db`)
 
-The application connects to a MySQL database (`tool_audit_db`) consisting of the following core tables:
+The application connects to a PostgreSQL database defined in `supabase/schema.sql`, consisting of the following core tables:
 
 | Table | Purpose |
 | :--- | :--- |
@@ -84,7 +84,7 @@ src/
 │   ├── sidebar/                      # AppSidebar, NavMain, NavUser, SearchDialog
 │   └── ui/                           # shadcn/ui primitives
 ├── lib/
-│   ├── db.ts                         # MySQL connection pool
+│   ├── db.ts                         # PostgreSQL (Supabase) connection pool
 │   └── current-user.tsx              # Active session user helper
 └── navigation/
     └── sidebar/sidebar-items.ts      # Sidebar navigation configuration
@@ -96,7 +96,7 @@ src/
 
 ### Prerequisites
 - **Node.js** 18.18+ or 20+
-- **MySQL 8.0+** or **MariaDB 10.4+**
+- A **Supabase** project (or any PostgreSQL 15+)
 
 ### 1. Install Dependencies
 ```bash
@@ -104,24 +104,24 @@ npm install
 ```
 
 ### 2. Configure Environment Variables
-Create a `.env.local` file in the root directory and configure your MySQL connection and session secret:
+Copy `.env.example` to `.env.local` and fill in:
 
 ```env
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_USER=root
-DB_PASSWORD=your_mysql_password
-DB_NAME=tool_audit_db
-AUTH_SECRET=your_random_secret_key
+DATABASE_URL=your Supabase "Session pooler" connection string
+SESSION_SECRET=any long random text
+QR_LOGIN_SECRET=another long random text
 ```
 
-### 3. Import the Database
-Import the provided SQL dump (`tool_audit_db.sql`) into your MySQL/MariaDB server:
+Never commit `.env.local`.
+
+### 3. Create the Database
+For a new, empty Supabase project:
 
 ```bash
-mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS tool_audit_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-mysql -u root -p tool_audit_db < tool_audit_db.sql
+node scripts/setup-database.mjs supabase/schema.sql
 ```
+
+If your team already shares a Supabase project, skip this step.
 
 ### 4. Run the Development Server
 ```bash

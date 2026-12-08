@@ -1,7 +1,7 @@
 // Builds the preview of a change and applies it. Server only.
 import { revalidatePath } from "next/cache";
 
-import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
+import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from "@/lib/db";
 
 import { db } from "@/lib/db";
 
@@ -26,7 +26,7 @@ async function snapshot(on: Pool | PoolConnection, toolId: number, lock = false)
   const [t] = await select(
     on,
     `SELECT id, asset_code, name, brand_model, notes, storage_location, total_qty, available_qty, status,
-            \`condition\` AS tool_condition
+            "condition" AS tool_condition
      FROM tools WHERE id = ?${lock ? " FOR UPDATE" : ""}`,
     [toolId],
   );
@@ -115,10 +115,11 @@ async function audit(
 
 async function create(conn: PoolConnection, plan: Extract<PlannedChange, { categoryId: number }>, userId: number) {
   const { name, quantity, location } = plan.change;
-  // Locks the code range so two people cannot be given the same code.
+  // Held until the transaction ends, so two people cannot be given the same code.
+  await conn.query("SELECT pg_advisory_xact_lock(hashtext('asset_code'))");
   const [last] = await select(
     conn,
-    "SELECT MAX(CAST(SUBSTRING(asset_code, 4) AS UNSIGNED)) AS n FROM tools WHERE asset_code LIKE 'TL-%' FOR UPDATE",
+    "SELECT MAX(CAST(SUBSTRING(asset_code FROM 4) AS INTEGER)) AS n FROM tools WHERE SUBSTRING(asset_code FROM 1) ~* '^TL-[0-9]+$'",
     [],
   );
   if (await nameTaken(conn, name)) return { ok: false as const, error: `A tool named “${name}” already exists.` };
@@ -142,7 +143,7 @@ async function modify(conn: PoolConnection, plan: Extract<PlannedChange, { toolI
 
   // Column names come from the fixed list in change-rules, never from the user.
   const columns = Object.keys(verdict.updates) as (keyof typeof verdict.updates)[];
-  await conn.query(`UPDATE tools SET ${columns.map((c) => `\`${c}\` = ?`).join(", ")} WHERE id = ?`, [
+  await conn.query(`UPDATE tools SET ${columns.map((c) => `"${c}" = ?`).join(", ")} WHERE id = ?`, [
     ...columns.map((c) => verdict.updates[c]),
     tool.id,
   ]);
