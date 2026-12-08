@@ -1,6 +1,6 @@
 // MCP-style tool registry: each capability has a name, a description and a handler.
 // An AI model or an MCP server could call these same tools later.
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 
 import { bulletList, formatDate, label, person } from "./format";
 import type { Intent } from "./intent";

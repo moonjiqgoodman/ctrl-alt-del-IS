@@ -1,4 +1,4 @@
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 import type { Metadata } from "next";
 
 import { db } from "@/lib/db";

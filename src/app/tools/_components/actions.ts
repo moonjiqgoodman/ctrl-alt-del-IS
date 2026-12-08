@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import type { ResultSetHeader, RowDataPacket } from "@/lib/db";
 import { z } from "zod";
 
 import { db } from "@/lib/db";
@@ -44,13 +44,13 @@ export async function createToolCategory(nameInput: string) {
       category: { id: Number(result.insertId), name },
     };
   } catch (err: unknown) {
-    const mysqlErr = err as { code?: string; message?: string };
-    if (mysqlErr?.code === "ER_DUP_ENTRY") {
+    const dbErr = err as { code?: string; message?: string };
+    if (dbErr?.code === "23505") {
       return { ok: false as const, error: "That category already exists." };
     }
     return {
       ok: false as const,
-      error: mysqlErr?.message ?? "Failed to create category.",
+      error: dbErr?.message ?? "Failed to create category.",
     };
   }
 }
@@ -83,12 +83,12 @@ export async function createTool(input: CreateToolInput) {
 
   const data = parsed.data;
   const safeAvailableQty = Math.min(data.availableQty, data.totalQty);
-  const autoStatus = safeAvailableQty > 0 ? "Available" : "In Use";
+  const autoStatus = safeAvailableQty > 0 ? "available" : "on_outstation";
 
   try {
     await db.execute(
       `INSERT INTO tools (
-        tool_code,
+        asset_code,
         name,
         category_id,
         total_qty,
@@ -114,13 +114,13 @@ export async function createTool(input: CreateToolInput) {
 
     return { ok: true as const };
   } catch (err: unknown) {
-    const mysqlErr = err as { code?: string; message?: string };
-    if (mysqlErr?.code === "ER_DUP_ENTRY") {
+    const dbErr = err as { code?: string; message?: string };
+    if (dbErr?.code === "23505") {
       return { ok: false as const, error: "A tool with that code/SKU already exists." };
     }
     return {
       ok: false as const,
-      error: mysqlErr?.message ?? "Failed to save tool to database.",
+      error: dbErr?.message ?? "Failed to save tool to database.",
     };
   }
 }
@@ -151,7 +151,9 @@ export async function updateToolExceptionStatus(input: {
     const avail = Number(rows[0].available_qty ?? 0);
     const nextStatus = status === "Normal" ? (avail > 0 ? "Available" : "In Use") : status;
 
-    await db.execute("UPDATE tools SET status = ? WHERE id = ?", [nextStatus, toolId]);
+    // The screen uses "In Use"; the database calls that on_outstation.
+    const stored = nextStatus === "In Use" ? "on_outstation" : nextStatus.toLowerCase();
+    await db.execute("UPDATE tools SET status = ? WHERE id = ?", [stored, toolId]);
 
     revalidatePath("/dashboard/products");
     revalidatePath("/dashboard/outstation");
@@ -159,10 +161,10 @@ export async function updateToolExceptionStatus(input: {
 
     return { ok: true as const, status: nextStatus };
   } catch (err: unknown) {
-    const mysqlErr = err as { message?: string };
+    const dbErr = err as { message?: string };
     return {
       ok: false as const,
-      error: mysqlErr?.message ?? "Failed to update tool status.",
+      error: dbErr?.message ?? "Failed to update tool status.",
     };
   }
 }

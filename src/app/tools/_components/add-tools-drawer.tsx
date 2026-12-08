@@ -94,7 +94,7 @@ export function AddProductDrawer({
       return;
     }
 
-    toast.success("Tool added to MySQL inventory.");
+    toast.success("Tool added to inventory.");
     form.reset({
       name: "",
       sku: "",

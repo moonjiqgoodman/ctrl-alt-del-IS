@@ -1,4 +1,4 @@
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 import type { Metadata } from "next";
 
 import { db } from "@/lib/db";
@@ -75,11 +75,11 @@ export default async function Page() {
       di.tool_id,
       d.dispatch_code,
       d.expected_return_date,
-      CAST(di.qty_out AS SIGNED) - CAST(di.qty_returned AS SIGNED) - CAST(di.qty_missing AS SIGNED) AS qty_open
+      di.qty_out - di.qty_returned - di.qty_missing AS qty_open
     FROM dispatch_items di
     JOIN outstation_dispatches d ON d.id = di.dispatch_id
     WHERE d.status <> 'completed'
-      AND CAST(di.qty_out AS SIGNED) - CAST(di.qty_returned AS SIGNED) - CAST(di.qty_missing AS SIGNED) > 0
+      AND di.qty_out - di.qty_returned - di.qty_missing > 0
     ORDER BY d.expected_return_date ASC
   `);
   const outstandingByTool = new Map<string, OutstationOutstandingTrip[]>();

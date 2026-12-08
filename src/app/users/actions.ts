@@ -71,7 +71,7 @@ export async function createTeamAction(
     };
   } catch (err: unknown) {
     const code = (err as { code?: string })?.code;
-    if (code === "ER_DUP_ENTRY") {
+    if (code === "23505") {
       return { ok: false, error: "That team already exists." };
     }
     console.error("createTeamAction error:", err);
@@ -213,7 +213,7 @@ export async function createUserAction(input: {
     };
   } catch (err: unknown) {
     const code = (err as { code?: string })?.code;
-    if (code === "ER_DUP_ENTRY") {
+    if (code === "23505") {
       return { ok: false, error: "A user with this email already exists." };
     }
     console.error("createUserAction error:", err);
@@ -281,7 +281,7 @@ export async function deleteUserAction(userId: string): Promise<{ ok: true } | {
     return { ok: true };
   } catch (err: unknown) {
     const code = (err as { code?: string })?.code;
-    if (code === "ER_ROW_IS_REFERENCED_2") {
+    if (code === "23503") {
       return {
         ok: false,
         error: "Cannot delete this user because they are referenced in dispatches, sites, or audit logs.",

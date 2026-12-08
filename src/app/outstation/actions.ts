@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import type { ResultSetHeader, RowDataPacket } from "@/lib/db";
 
 import { db } from "@/lib/db";
 
@@ -27,10 +27,9 @@ export async function addSiteAction(input: {
       `
         INSERT INTO sites (site_name, address, default_pic_user_id)
         VALUES (?, ?, ?)
-        ON DUPLICATE KEY UPDATE
-          id = LAST_INSERT_ID(id),
-          address = IF(VALUES(address) <> '', VALUES(address), address),
-          default_pic_user_id = COALESCE(VALUES(default_pic_user_id), default_pic_user_id)
+        ON CONFLICT (site_name) DO UPDATE SET
+          address = COALESCE(NULLIF(EXCLUDED.address, ''), sites.address),
+          default_pic_user_id = COALESCE(EXCLUDED.default_pic_user_id, sites.default_pic_user_id)
       `,
       [siteName, address || null, defaultPicUserId],
     );

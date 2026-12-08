@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { FolderOpen, MapPin, Truck } from "lucide-react";
 import type { Metadata } from "next";
-import type { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "@/lib/db";
 
 import { Button } from "@/components/ui/button";
 import { db } from "@/lib/db";
